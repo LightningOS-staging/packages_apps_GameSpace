@@ -2,6 +2,7 @@
 <!--
      SPDX-FileCopyrightText: crDroid Android Project
      SPDX-FileCopyrightText: Chaldeaprjkt
+     SPDX-FileCopyrightText: 2026 LightningOS
      SPDX-License-Identifier: Apache-2.0
 -->
 <resources>
@@ -55,5 +56,27 @@
         <item>@string/game_mode_balanced</item>
         <item>@string/game_mode_performance</item>
         <item>@string/game_mode_battery</item>
+    </string-array>
+
+    <string-array name="panel_side_entries" translatable="false">
+        <item>@string/panel_side_left</item>
+        <item>@string/panel_side_right</item>
+    </string-array>
+
+    <string-array name="panel_side_values" translatable="false">
+        <item>left</item>
+        <item>right</item>
+    </string-array>
+
+    <string-array name="overlay_style_entries" translatable="false">
+        <item>@string/overlay_style_pill</item>
+        <item>@string/overlay_style_stack</item>
+        <item>@string/overlay_style_graph</item>
+    </string-array>
+
+    <string-array name="overlay_style_values" translatable="false">
+        <item>pill</item>
+        <item>stack</item>
+        <item>graph</item>
     </string-array>
 </resources>

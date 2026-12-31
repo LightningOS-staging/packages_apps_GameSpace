@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?><!--
     Copyright (C) Chaldeaprjkt
+    Copyright (C) 2026 LightningOS
 
     Licensed under the Apache License, Version 2.0 (the "License");
     you may not use this file except in compliance with the License.
@@ -58,24 +59,55 @@
         android:enableOnBackInvokedCallback="true">
         
         <activity
-            android:name=".settings.SettingsActivity"
+            android:name=".lobby.LobbyActivity"
+            android:exported="true"
             android:excludeFromRecents="true"
-            android:exported="true" >
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <activity-alias
+            android:name=".settings.SettingsActivity"
+            android:targetActivity=".lobby.LobbyActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LobbyLauncher"
+            android:targetActivity=".lobby.LobbyActivity"
+            android:label="@string/settings_title"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity
+            android:name=".settings.GameSettingsActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/GameSpaceTheme.Compose" />
 
         <activity
             android:name=".settings.PerAppSettingsActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/GameSpaceTheme.Compose" />
 
         <activity
             android:name=".preferences.appselector.AppSelectorActivity"
-            android:excludeFromRecents="true"
             android:exported="false"
-            android:label="@string/app_selector_label" />
+            android:label="@string/app_selector_label"
+            android:windowSoftInputMode="adjustPan"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/GameSpaceTheme.Compose" />
 
         <service
             android:name=".gamebar.SessionService"

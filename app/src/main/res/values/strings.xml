@@ -2,6 +2,7 @@
 <!--
      SPDX-FileCopyrightText: crDroid Android Project
      SPDX-FileCopyrightText: Chaldeaprjkt
+     SPDX-FileCopyrightText: 2026 LightningOS
      SPDX-License-Identifier: Apache-2.0
 -->
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
@@ -176,4 +177,59 @@
     <!-- Pulse bass haptics -->
     <string name="pulse_bass_haptics_disabled_title">Disable pulse bass haptics</string>
     <string name="pulse_bass_haptics_disabled_summary">Automatically disable pulse bass haptics if enabled</string>
- </resources>
+     <string name="lobby_title">GAME SPACE</string>
+    <string name="lobby_empty">No games yet</string>
+    <string name="lobby_empty_summary">Add a game to get started</string>
+    <string name="lobby_play">Play</string>
+    <string name="play_time_title">Play time</string>
+    <string name="play_time_week">%1$d h %2$d min this week</string>
+    <string name="per_app_fps_title">Frame rate limit</string>
+    <string name="per_app_fps_none">No limit</string>
+    <string name="per_app_fps_value">%1$d FPS</string>
+    <string name="per_app_resolution_title">Render resolution</string>
+    <string name="per_app_resolution_dialog">Lower saves power, applies when the game restarts</string>
+    <string name="per_app_network_title">Prefer this game on the network</string>
+    <string name="per_app_network_summary">Low latency Wi-Fi and no background mobile data while you play</string>
+    <string name="heat_warning_title">Warn when hot</string>
+    <string name="heat_warning_summary">Drop to Balanced at 46\u00B0C</string>
+    <string name="heat_warning_toast">Device is hot, switched to Balanced</string>
+    <string name="overlay_graph_title">Frame rate, last minute</string>
+    <string name="overlay_graph_summary">Lowest %1$d · temperature %2$d\u00B0</string>
+    <string name="tools_title">Tools</string>
+    <string name="tool_chat">Chat window</string>
+    <string name="tool_pick_chat">Choose your chat app</string>
+    <string name="tool_change_chat">Change chat app</string>
+    <string name="tool_browser">Browser window</string>
+    <string name="tool_crosshair">Crosshair</string>
+    <string name="tool_timer">Timer</string>
+    <string name="tool_music">Music</string>
+    <string name="tool_overlay">Overlay</string>
+    <string name="panel_side_title">Panel side</string>
+    <string name="panel_side_left">Left</string>
+    <string name="panel_side_right">Right</string>
+    <string name="overlay_style_title">Overlay style</string>
+    <string name="overlay_style_pill">Pill</string>
+    <string name="overlay_style_stack">Stack</string>
+    <string name="overlay_style_graph">Graph</string>
+    <string name="lobby_icon_title">Open lobby from the launcher</string>
+    <string name="lobby_icon_summary">Show the Game Space icon</string>
+    <string name="cd_back">Back</string>
+    <string name="settings_screen_title">Game Space settings</string>
+    <string name="panel_section_title">Panel and overlay</string>
+    <string name="open_panel_title">Open the panel</string>
+    <string name="open_panel_summary">Tap the handle on the screen edge</string>
+    <string name="per_app_note">These apply only to this game</string>
+    <string name="per_app_dnd_title">Block notifications</string>
+    <string name="per_app_dnd_summary">Do not disturb, priority only</string>
+    <string name="per_app_calls_title">Reject calls</string>
+    <string name="per_app_calls_summary">While this game is open</string>
+    <string name="per_app_brightness_title">Lock brightness</string>
+    <string name="per_app_brightness_summary">No auto-brightness</string>
+    <string name="per_app_remove_title">Remove game</string>
+    <string name="panel_more">More controls</string>
+    <string name="toggle_no_alerts">No alerts</string>
+    <string name="toggle_no_calls">No calls</string>
+    <string name="toggle_lock_light">Lock light</string>
+    <string name="toggle_bypass">Bypass</string>
+    <string name="toggle_edge_guard">Edge guard</string>
+</resources>
