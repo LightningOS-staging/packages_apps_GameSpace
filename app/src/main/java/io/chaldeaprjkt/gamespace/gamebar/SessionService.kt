@@ -2,6 +2,7 @@
  * Copyright (C) 2021 Chaldeaprjkt
  * Copyright (C) 2022-2024 crDroid Android Project
  * Copyright (C) 2025 AxionOS
+ * Copyright (C) 2026 LightningOS
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,6 +18,15 @@
  */
 package io.chaldeaprjkt.gamespace.gamebar
 
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.widget.Toast
+import io.chaldeaprjkt.gamespace.R
+import android.net.wifi.WifiManager
+import android.os.WorkSource
+import android.os.SystemClock
+import io.chaldeaprjkt.gamespace.data.PlayTime
 import android.annotation.SuppressLint
 import android.app.GameManager
 import android.app.NotificationManager
@@ -58,6 +68,21 @@ class SessionService : Hilt_SessionService() {
     @Inject lateinit var gson: Gson
 
     private var currentPackage: String? = null
+    private var sessionStart = 0L
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var heatWatching = false
+
+    private val heatReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val game = currentPackage ?: return
+            if (intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) < HOT_DECIDEGREES) return
+            stopHeatWatch()
+            gameModeUtils.activeGame =
+                gameModeUtils.activeGame?.copy(mode = GameManager.GAME_MODE_STANDARD)
+            gameModeUtils.applyGameMode(game, GameManager.GAME_MODE_STANDARD)
+            Toast.makeText(context, R.string.heat_warning_toast, Toast.LENGTH_LONG).show()
+        }
+    }
     private lateinit var gameManager: GameManager
     private lateinit var sidebar: GameSidebar
     private lateinit var mapperController: MapperController
@@ -103,6 +128,7 @@ class SessionService : Hilt_SessionService() {
             tileRepository = tileRepository,
             platform = platform,
             mapperController = mapperController,
+            onFlagsChanged = ::applyGameFlags,
         )
         sidebar.onCreate()
     }
@@ -137,6 +163,8 @@ class SessionService : Hilt_SessionService() {
         
         Log.i(TAG, "Starting game session for $packageName")
         currentPackage = packageName
+        appSettings.sessionGame = packageName
+        sessionStart = SystemClock.elapsedRealtime()
         
         session.unregister()
         session.register(packageName)
@@ -144,6 +172,8 @@ class SessionService : Hilt_SessionService() {
         applyGameModeConfig(packageName)
         
         applyAutoDnd()
+        acquireWifiLock(packageName)
+        startHeatWatch()
 
         sidebar.onGameStart(packageName)
 
@@ -153,16 +183,58 @@ class SessionService : Hilt_SessionService() {
     private fun stopGameSession() {
         Log.i(TAG, "Stopping game session")
 
+        currentPackage?.let {
+            PlayTime.add(this, it, SystemClock.elapsedRealtime() - sessionStart)
+        }
+
         sidebar.onGameLeave()
         session.unregister()
         callListener.destroy()
         restoreAutoDnd()
+        stopHeatWatch()
+        wifiLock?.release()
+        wifiLock = null
 
         currentPackage = null
+        appSettings.sessionGame = null
+    }
+
+    private fun startHeatWatch() {
+        if (!appSettings.heatWarning) return
+        heatWatching = true
+        registerReceiver(heatReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    }
+
+    private fun stopHeatWatch() {
+        if (!heatWatching) return
+        heatWatching = false
+        unregisterReceiver(heatReceiver)
+    }
+
+    private fun acquireWifiLock(packageName: String) {
+        if (!appSettings.netPriority(packageName)) return
+        runCatching {
+            val uid = packageManager.getPackageUid(packageName, 0)
+            wifiLock = getSystemService(WifiManager::class.java)
+                .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, TAG)
+                .apply {
+                    setWorkSource(WorkSource(uid))
+                    acquire()
+                }
+        }.onFailure { Log.w(TAG, "Failed to hold low latency Wi-Fi", it) }
+    }
+
+    private fun applyGameFlags() {
+        val game = currentPackage ?: return
+        session.unregister()
+        session.register(game)
+        restoreAutoDnd()
+        applyAutoDnd()
     }
 
     private fun applyAutoDnd() {
-        if (!appSettings.autoDnd) return
+        val game = currentPackage ?: return
+        if (!appSettings.blockNotifications(game)) return
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val currentFilter = nm.currentInterruptionFilter
         if (currentFilter == NotificationManager.INTERRUPTION_FILTER_ALL ||
@@ -185,11 +257,7 @@ class SessionService : Hilt_SessionService() {
         val preferred = userGame?.mode ?: GameModeUtils.defaultPreferredMode
         
         gameModeUtils.activeGame = userGame
-        
-        val availableModes = gameManager.getAvailableGameModes(app)
-        if (availableModes.contains(preferred)) {
-            gameManager.setGameMode(app, preferred)
-        }
+        gameModeUtils.applyGameMode(app, preferred)
     }
 
     override fun onDestroy() {
@@ -205,6 +273,7 @@ class SessionService : Hilt_SessionService() {
 
     companion object {
         const val TAG = "SessionService"
+        private const val HOT_DECIDEGREES = 460
         const val ACTION_START = "game_start"
         const val EXTRA_PACKAGE_NAME = "package_name"
     }

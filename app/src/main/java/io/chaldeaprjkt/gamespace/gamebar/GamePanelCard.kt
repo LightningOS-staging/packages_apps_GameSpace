@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2025 AxionOS
+ * Copyright (C) 2026 LightningOS
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,6 +18,10 @@
 
 package io.chaldeaprjkt.gamespace.gamebar
 
+import androidx.compose.material.icons.rounded.Balance
+import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Close
 import android.app.*
 import android.content.*
 import android.content.res.Configuration
@@ -41,13 +46,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.*
 import androidx.compose.foundation.pager.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.filled.ElectricBolt
-import androidx.compose.material.icons.filled.EnergySavingsLeaf
-import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -64,6 +67,7 @@ import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
@@ -74,7 +78,6 @@ import io.chaldeaprjkt.gamespace.data.SystemSettings
 import io.chaldeaprjkt.gamespace.gamebar.brightness.*
 import io.chaldeaprjkt.gamespace.gamebar.fps.*
 import io.chaldeaprjkt.gamespace.gamebar.tiles.*
-import io.chaldeaprjkt.gamespace.settings.SettingsActivity
 import io.chaldeaprjkt.gamespace.utils.GameModeUtils
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -97,18 +100,13 @@ fun GamePanelCard(
     gameModeUtils: GameModeUtils,
     systemSettings: SystemSettings,
     tileRepository: TileRepository,
-    maxHeight: Dp = Dp.Unspecified,
+    toggles: List<QuickToggle>,
+    onClose: () -> Unit,
 ) {
-
-    val panelWidth = 300.dp
-
-    val initialMode = remember {
-        fromSystemGameMode(gameModeUtils.activeGame?.mode ?: GameManager.GAME_MODE_STANDARD)
+    var selectedMode by remember {
+        mutableStateOf(fromSystemGameMode(gameModeUtils.activeGame?.mode ?: GameManager.GAME_MODE_STANDARD))
     }
-    var selectedMode by remember { mutableStateOf(initialMode) }
-    var headerExpanded by remember { mutableStateOf(false) }
-
-    val time = rememberCurrentTime()
+    var isEditing by remember { mutableStateOf(false) }
 
     Card(
         modifier = Modifier
@@ -117,148 +115,98 @@ fun GamePanelCard(
                 indication = null,
                 onClick = {}
             )
-            .width(panelWidth)
-            .wrapContentHeight(),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-    ) {
-        GamePanelContent(
-            apps = apps,
-            headerExpanded = headerExpanded,
-            onToggleExpand = { headerExpanded = !headerExpanded },
-            selectedMode = selectedMode,
-            onModeChange = { mode ->
-                selectedMode = mode
-                gameModeUtils.setActiveGameMode(systemSettings, mode.toSystemGameMode())
-            },
-            interactor = interactor,
-            fpsInteractor = fpsInteractor,
-            time = time,
-            tileRepository = tileRepository,
-            maxHeight = maxHeight,
+            .width(356.dp)
+            .fillMaxHeight(),
+        shape = RoundedCornerShape(30.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.93f)
         )
-    }
-}
-
-@Composable
-fun GamePanelContent(
-    apps: List<AppInfo>,
-    headerExpanded: Boolean,
-    onToggleExpand: () -> Unit,
-    selectedMode: GameMode,
-    onModeChange: (GameMode) -> Unit,
-    interactor: BrightnessInteractor,
-    fpsInteractor: FpsInteractor,
-    time: String,
-    tileRepository: TileRepository,
-    maxHeight: Dp = Dp.Unspecified,
-) {
-    var isEditing by remember { mutableStateOf(false) }
-
-    val scrollState = rememberScrollState()
-
-    val resolvedMaxHeight = if (maxHeight != Dp.Unspecified) maxHeight else {
-        (LocalConfiguration.current.screenHeightDp - 64).dp
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = resolvedMaxHeight)
-            .verticalScroll(scrollState)
-            .padding(top = if (isEditing) 4.dp else 12.dp, start = 12.dp, bottom = 12.dp, end = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (!isEditing) {
-            HeaderInfoBar(
-                modifier = Modifier.fillMaxWidth(),
-                headerExpanded = headerExpanded,
-                time = time,
-                currentMode = selectedMode,
-                onModeChange = onModeChange,
-                fpsInteractor = fpsInteractor,
-                onToggleExpand = onToggleExpand,
-                onEditClick = { isEditing = true },
-                tileRepository = tileRepository
-            )
-
-            if (apps.isEmpty() == false) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (isEditing) {
+                TileEditPanel(tileRepository = tileRepository, onClose = { isEditing = false })
+                return@Column
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.weight(1f)) {
+                    StatusReadings(rememberBatteryInfo())
+                }
+                IconButton(onClick = onClose, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cd_dismiss))
+                }
+            }
+            PanelStats(fpsInteractor = fpsInteractor, mode = selectedMode)
+            GameModeSelector(selectedMode, 46.dp) {
+                selectedMode = it
+                gameModeUtils.setActiveGameMode(systemSettings, it.toSystemGameMode())
+            }
+            QuickToggleGrid(toggles, selectedMode)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (tileRepository.isBrightnessVisible.value) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        BrightnessSlider(interactor = interactor)
+                    }
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    VolumeSlider()
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.panel_more),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = { isEditing = true }) {
+                    Icon(
+                        painter = painterResource(R.drawable.materialsymbols_ic_edit_rounded_filled),
+                        contentDescription = stringResource(R.string.cd_edit_tiles)
+                    )
+                }
+            }
+            if (apps.isNotEmpty()) {
                 QuickStartAppSidebar(apps = apps)
             }
-
-            PanelContent(
-                interactor = interactor,
-                tileRepository = tileRepository,
-                currentMode = selectedMode,
-                onEditClick = { isEditing = true },
-                modifier = Modifier.fillMaxWidth()
-            )
-        } else {
-            TileEditPanel(
-                tileRepository = tileRepository,
-                onClose = { isEditing = false }
-            )
+            if (tileRepository.isFpsGraphVisible.value) {
+                FpsGraph(modifier = Modifier.fillMaxWidth(), interactor = fpsInteractor)
+            }
+            TilePages(tileRepository)
         }
     }
 }
 
 @Composable
-fun PanelContent(
-    interactor: BrightnessInteractor,
-    tileRepository: TileRepository,
-    currentMode: GameMode,
-    onEditClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+private fun TilePages(tileRepository: TileRepository) {
     val tiles = tileRepository.tiles
-    val tilesPerPage = 8
-    val pages by remember {
-        derivedStateOf { tiles.chunked(tilesPerPage) }
-    }
+    val pages by remember { derivedStateOf { tiles.chunked(8) } }
     val pagerState = rememberPagerState { pages.size }
 
-    Column(
-        modifier = modifier.padding(start = 4.dp, end = 4.dp, bottom = 0.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (tileRepository.isBrightnessVisible.value) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
-                    .padding(start = 8.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BrightnessSlider(interactor = interactor)
-            }
-        }
-
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxWidth(),
             key = { pageIndex -> "page_$pageIndex" }
         ) { pageIndex ->
-            val pageTiles = pages[pageIndex]
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(168.dp)
-                    .padding(horizontal = 4.dp),
+                    .height(168.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)
             ) {
-                pageTiles.chunked(4).forEach { rowTiles ->
+                pages[pageIndex].chunked(4).forEach { rowTiles ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         rowTiles.forEach { tile ->
                             key(tile.id) {
-                                TileButton(
-                                    tile = tile,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                TileButton(tile = tile, modifier = Modifier.weight(1f))
                             }
                         }
                         repeat(4 - rowTiles.size) {
@@ -271,8 +219,7 @@ fun PanelContent(
 
         if (pages.size > 1) {
             Row(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally),
+                modifier = Modifier.align(Alignment.CenterHorizontally),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 repeat(pages.size) { index ->
@@ -291,199 +238,6 @@ fun PanelContent(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun HeaderInfoBar(
-    modifier: Modifier = Modifier,
-    headerExpanded: Boolean = true,
-    time: String,
-    currentMode: GameMode,
-    onModeChange: (GameMode) -> Unit,
-    fpsInteractor: FpsInteractor,
-    onToggleExpand: () -> Unit,
-    onEditClick: () -> Unit,
-    tileRepository: TileRepository
-) {
-    val batteryInfo = rememberBatteryInfo()
-    val batteryLevel = batteryInfo.level
-    val temp = batteryInfo.temperatureC.toInt()
-
-    val modeColor = when (currentMode) {
-        GameMode.Performance -> Color(0xFFD32F2F)
-        GameMode.PowerSave -> Color(0xFF388E3C)
-        GameMode.Balanced -> Color(0xFFEF6C00)
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .animateContentSize(
-                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-            )
-            .background(
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(12.dp)
-            )
-            .padding(
-                top = if (headerExpanded) 12.dp else 8.dp,
-                bottom = if (headerExpanded) 12.dp else 8.dp,
-                start = 12.dp,
-                end = 4.dp
-            )
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            TopRowHeader(
-                time = time,
-                headerExpanded = headerExpanded,
-                onToggleExpand = onToggleExpand,
-                onEditClick = onEditClick
-            )
-            InfoRow(
-                batteryInfo = batteryInfo,
-                currentMode = currentMode,
-                modeColor = modeColor
-            )
-        }
-
-        AnimatedVisibility(
-            visible = headerExpanded,
-            enter = fadeIn(
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()
-            ) + expandVertically(
-                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-            ),
-            exit = fadeOut(
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()
-            ) + shrinkVertically(
-                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-            )
-        ) {
-            Column {
-                if (tileRepository.isFpsGraphVisible.value) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    FpsGraph(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        interactor = fpsInteractor
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                GameModeSelector(
-                    selectedMode = currentMode,
-                    onModeSelected = onModeChange
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TopRowHeader(
-    time: String,
-    headerExpanded: Boolean,
-    onToggleExpand: () -> Unit,
-    onEditClick: () -> Unit
-) {
-    val rotateArrow by animateFloatAsState(
-        targetValue = if (headerExpanded) 180f else 0f,
-        animationSpec = MaterialTheme.motionScheme.slowSpatialSpec()
-    )
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = time,
-            style = MaterialTheme.typography.titleMedium,
-            fontSize = 18.sp
-        )
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        IconButton(
-            onClick = onEditClick,
-            modifier = Modifier.size(18.dp)
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.materialsymbols_ic_edit_rounded_filled),
-                contentDescription = stringResource(R.string.cd_edit_tiles)
-            )
-        }
-
-        IconButton(
-            onClick = onToggleExpand,
-            modifier = Modifier.size(36.dp)
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.materialsymbols_ic_expand_more_rounded_filled),
-                contentDescription = if (headerExpanded) stringResource(R.string.cd_collapse) else stringResource(R.string.cd_expand),
-                modifier = Modifier.rotate(rotateArrow)
-            )
-        }
-    }
-}
-
-@Composable
-private fun InfoRow(
-    batteryInfo: BatteryInfo, 
-    modeColor: Color,
-    currentMode: GameMode) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val temp = batteryInfo.temperatureC.toInt()
-        BatteryIndicator(batteryLevel = batteryInfo.level)
-        Spacer(modifier = Modifier.width(4.dp))
-        InfoItem(
-            icon = painterResource(R.drawable.materialsymbols_ic_device_thermostat_rounded_filled),
-            value = "$temp"
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        Text(
-            text = currentMode.displayName,
-            style = MaterialTheme.typography.bodyLarge,
-            color = modeColor
-        )
-    }
-}
-
-@Composable
-private fun InfoItem(
-    icon: Any?,
-    value: String,
-    onClick: (() -> Unit)? = null
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-    ) {
-        if (icon != null) {
-            when (icon) {
-                is ImageVector -> Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                is Painter -> Icon(
-                    painter = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(1.dp))
-        }
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium
-        )
     }
 }
 
@@ -963,28 +717,6 @@ fun BrightnessSlider(interactor: BrightnessInteractor) {
 }
 
 @Composable
-fun BatteryIndicator(
-    batteryLevel: Int,
-    modifier: Modifier = Modifier
-) {
-    val icon = when {
-        batteryLevel >= 90 -> painterResource(R.drawable.materialsymbols_ic_battery_android_full_rounded_filled)
-        batteryLevel >= 70 -> painterResource(R.drawable.materialsymbols_ic_battery_android_4_rounded_filled)
-        batteryLevel >= 50 -> painterResource(R.drawable.materialsymbols_ic_battery_android_3_rounded_filled)
-        batteryLevel >= 30 -> painterResource(R.drawable.materialsymbols_ic_battery_android_2_rounded_filled)
-        batteryLevel >= 10 -> painterResource(R.drawable.materialsymbols_ic_battery_android_1_rounded_filled)
-        else -> painterResource(R.drawable.materialsymbols_ic_battery_android_0_rounded_filled)
-    }
-
-    val batteryText = "$batteryLevel%"
-
-    InfoItem(
-        icon = icon,
-        value = batteryText
-    )
-}
-
-@Composable
 fun FpsGraph(
     modifier: Modifier = Modifier,
     interactor: FpsInteractor
@@ -1106,48 +838,70 @@ fun FpsGraph(
 }
 
 @Composable
+fun GameMode.tint(): Color =
+    if (this == GameMode.Balanced) MaterialTheme.colorScheme.primary else color
+
+@Composable
+fun GameMode.onTint(): Color =
+    if (this == GameMode.Balanced) MaterialTheme.colorScheme.onPrimary else Color(0xFF10131A)
+
+@Composable
 fun GameModeSelector(
     selectedMode: GameMode,
     onModeSelected: (GameMode) -> Unit
+) = GameModeSelector(selectedMode, 48.dp, onModeSelected)
+
+@Composable
+fun GameModeSelector(
+    selectedMode: GameMode,
+    height: Dp,
+    onModeSelected: (GameMode) -> Unit
 ) {
-    val modes = GameMode.values()
     val haptic = LocalHapticFeedback.current
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        modes.forEach { mode ->
+        GameMode.values().forEach { mode ->
             val isSelected = mode == selectedMode
+            val content =
+                if (isSelected) mode.onTint() else MaterialTheme.colorScheme.onSurface
+            val corner by animateDpAsState(if (isSelected) height / 2 else 12.dp, label = "mode_corner")
 
-            val color = when (mode) {
-                GameMode.Performance -> Color(0xFFD32F2F)
-                GameMode.PowerSave -> Color(0xFF388E3C)
-                GameMode.Balanced -> Color(0xFFEF6C00)
-            }
-
-            Box(
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(color.copy(alpha = if (isSelected) 0.4f else 0.2f))
-                    .clickable {
+                    .height(height)
+                    .clip(RoundedCornerShape(corner))
+                    .background(
+                        if (isSelected) mode.tint()
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+                    )
+                    .selectable(selected = isSelected, role = Role.RadioButton) {
                         if (!isSelected) {
                             onModeSelected(mode)
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
                     },
-                contentAlignment = Alignment.Center
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
                 Icon(
                     imageVector = mode.icon,
-                    contentDescription = mode.displayName,
-                    tint = color.copy(alpha = if (isSelected) 1f else 0.4f),
-                    modifier = Modifier.size(24.dp)
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(19.dp)
+                )
+                Text(
+                    text = mode.displayName,
+                    color = content,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
             }
         }
@@ -1340,10 +1094,10 @@ private fun getPercentage(value: Double, min: Float, max: Float): Double {
     return ((value - min) / (max - min)).coerceIn(0.0, 1.0)
 }
 
-enum class GameMode(val displayName: String, val icon: ImageVector) {
-    Balanced("Balanced", Icons.Filled.SportsEsports),
-    PowerSave("Power Save", Icons.Filled.EnergySavingsLeaf),
-    Performance("Performance", Icons.Filled.ElectricBolt)
+enum class GameMode(val displayName: String, val icon: ImageVector, val color: Color) {
+    PowerSave("Saver", Icons.Rounded.Eco, Color(0xFF7EE8B0)),
+    Balanced("Balanced", Icons.Rounded.Balance, Color(0xFFB2C5FF)),
+    Performance("Performance", Icons.Rounded.Speed, Color(0xFFFFD166))
 }
 
 fun GameMode.toSystemGameMode(): Int = when (this) {

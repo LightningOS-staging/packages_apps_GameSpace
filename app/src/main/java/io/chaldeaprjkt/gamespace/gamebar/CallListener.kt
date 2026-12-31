@@ -4,6 +4,7 @@
  * Copyright (C) 2022 Nameless-AOSP Project
  * Copyright (C) 2023 the risingOS Android Project
  * Copyright (C) 2025 AxionOS
+ * Copyright (C) 2026 LightningOS
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -77,7 +78,7 @@ class CallListener @Inject constructor(
     private val telecomManager = context.getSystemService(TelecomManager::class.java)!!
     private val windowManager = context.getSystemService(WindowManager::class.java)!!
 
-    private val callsMode get() = appSettings.callsMode
+    private val callsMode get() = appSettings.sessionCallsMode
     private val callOverlayEnabled get() = appSettings.callOverlayEnabled
 
     private var previousAudioMode = audioManager.mode

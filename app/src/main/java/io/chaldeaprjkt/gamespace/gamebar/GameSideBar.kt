@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2025-2026 AxionOS
+ * Copyright (C) 2026 LightningOS
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,6 +19,12 @@
 
 package io.chaldeaprjkt.gamespace.gamebar
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.vector.ImageVector
+import io.chaldeaprjkt.gamespace.utils.isBypassChargeSupported
+import android.os.SystemClock
 import android.annotation.SuppressLint
 import android.app.ActivityTaskManager
 import android.content.*
@@ -80,6 +87,7 @@ class GameSidebar(
     private val tileRepository: TileRepository,
     private val platform: AxPlatformClient,
     private val mapperController: MapperController,
+    private val onFlagsChanged: () -> Unit,
 ) {
     private val gameBarLayoutParam = createGameBarLayoutParam()
     private val panelLayoutParam = createPanelLayoutParam()
@@ -89,6 +97,7 @@ class GameSidebar(
     private var safeArea = 0
     private var shouldClose = false
     private var panelShowing = false
+    private var currentGame = ""
 
     private lateinit var gameBarView: ComposeView
     private var panelView: View? = null
@@ -97,6 +106,8 @@ class GameSidebar(
 
     private var circleOnLeft = false
     private val dockedOnLeftState = mutableStateOf(false)
+
+    private val hud = Hud(context, wm, appSettings)
 
     private val noOpBackDispatcherOwner = object : OnBackPressedDispatcherOwner {
         override val onBackPressedDispatcher = OnBackPressedDispatcher()
@@ -120,11 +131,12 @@ class GameSidebar(
 
     private val taskFpsCallback = object : TaskFpsCallback() {
         override fun onFpsReported(fps: Float) {
-            if (::gameBarView.isInitialized && gameBarView.isAttachedToWindow) {
-                val formatted = DecimalFormat("#").apply {
-                    roundingMode = RoundingMode.HALF_EVEN
-                }.format(fps)
-                handler.post { fpsTextState.value = formatted }
+            val formatted = DecimalFormat("#").apply {
+                roundingMode = RoundingMode.HALF_EVEN
+            }.format(fps)
+            handler.post {
+                fpsTextState.value = formatted
+                HudState.fps = formatted
             }
         }
     }
@@ -215,6 +227,7 @@ class GameSidebar(
     }
 
     fun onGameStart(packageName: String) {
+        currentGame = packageName
         if (BuildFlags.MAPPER_ENABLED) {
             mapperController.onGameStart(packageName)
         }
@@ -239,6 +252,9 @@ class GameSidebar(
         setGestureLock(false)
         handler.removeCallbacksAndMessages(null)
         forceRemovePanel()
+        HudState.timerStart = 0L
+        HudState.fps = "--"
+        hud.remove()
         runCatching { wm.removeViewImmediate(gameBarView) }
     }
 
@@ -391,27 +407,12 @@ class GameSidebar(
             label = "panel_scale",
         )
 
-        val density = LocalDensity.current
-        val barTopPx = gameBarLayoutParam.y
-        val barTopDp = with(density) { barTopPx.toDp() }
-        val navBottomDp = with(density) {
-            context.resources.getDimensionPixelSize(
-                com.android.internal.R.dimen.navigation_bar_height
-            ).toDp()
-        }
-        val screenHeightDp = with(density) { safeHeight.toDp() }
-        val spaceBelow = (screenHeightDp - barTopDp - navBottomDp - 16.dp).coerceAtLeast(0.dp)
-        val spaceAbove = (barTopDp - navBottomDp - 16.dp).coerceAtLeast(0.dp)
-        val bottomAligned = spaceBelow < 240.dp && spaceAbove > spaceBelow
-        val panelMaxHeight = (if (bottomAligned) spaceAbove else spaceBelow).coerceIn(240.dp, 520.dp)
+        var showTools by remember { mutableStateOf(false) }
         val alignment = when {
-            bottomAligned && circleOnLeft -> Alignment.BottomStart
-            bottomAligned && !circleOnLeft -> Alignment.BottomEnd
-            !bottomAligned && circleOnLeft -> Alignment.TopStart
-            else -> Alignment.TopEnd
+            showTools -> Alignment.Center
+            circleOnLeft -> Alignment.CenterStart
+            else -> Alignment.CenterEnd
         }
-        val transformOriginX = if (circleOnLeft) 0f else 1f
-        val transformOriginY = if (bottomAligned) 1f else 0f
 
         Box(
             modifier = Modifier
@@ -422,37 +423,132 @@ class GameSidebar(
                 ) { if (!dismissing) requestDismissPanel() },
             contentAlignment = alignment,
         ) {
-            val edgePadding = if (bottomAligned) navBottomDp + 8.dp else barTopDp
             Box(
                 modifier = Modifier
-                    .padding(
-                        start = 12.dp,
-                        end = 12.dp,
-                        top = if (!bottomAligned) edgePadding else 0.dp,
-                        bottom = if (bottomAligned) edgePadding else 0.dp,
-                    )
+                    .displayCutoutPadding()
+                    .padding(10.dp)
                     .graphicsLayer {
                         translationX = slideOffset
                         alpha = panelAlpha
                         scaleX = panelScale
                         scaleY = panelScale
-                        transformOrigin = TransformOrigin(transformOriginX, transformOriginY)
+                        transformOrigin = TransformOrigin(if (circleOnLeft) 0f else 1f, 0.5f)
                     }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                     ) {}
             ) {
-                GamePanelCard(
-                    interactor = brightnessInteractor,
-                    fpsInteractor = fpsInteractor,
-                    apps = apps,
-                    gameModeUtils = gameModeUtils,
-                    systemSettings = settings,
-                    tileRepository = tileRepository,
-                    maxHeight = panelMaxHeight,
-                )
+                if (showTools) {
+                    Card(
+                        modifier = Modifier.width(520.dp),
+                        shape = RoundedCornerShape(36.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.95f)
+                        ),
+                    ) {
+                        Box(modifier = Modifier.padding(18.dp)) {
+                            var chatApp by remember { mutableStateOf(appSettings.chatApp) }
+                            ToolsPanel(
+                                chatApp = chatApp,
+                                onChatApp = {
+                                    appSettings.chatApp = it
+                                    chatApp = it
+                                },
+                                onStyle = {
+                                    appSettings.overlayStyle = it
+                                    hud.update()
+                                },
+                                onTool = ::runTool,
+                                onClose = { showTools = false },
+                            )
+                        }
+                    }
+                } else {
+                    GamePanelCard(
+                        interactor = brightnessInteractor,
+                        fpsInteractor = fpsInteractor,
+                        apps = apps,
+                        gameModeUtils = gameModeUtils,
+                        systemSettings = settings,
+                        tileRepository = tileRepository,
+                        toggles = quickToggles { showTools = true },
+                        onClose = ::requestDismissPanel,
+                    )
+                }
             }
+        }
+    }
+
+    @Composable
+    private fun quickToggles(onTools: () -> Unit): List<QuickToggle> {
+        var revision by remember { mutableIntStateOf(0) }
+        revision
+        val game = currentGame
+
+        fun flag(label: Int, icon: ImageVector, checked: Boolean, set: (Boolean) -> Unit) =
+            QuickToggle(label, icon, checked) {
+                set(!checked)
+                onFlagsChanged()
+                revision++
+            }
+
+        return listOfNotNull(
+            flag(R.string.toggle_no_alerts, Icons.Rounded.DoNotDisturbOn, appSettings.blockNotifications(game)) {
+                appSettings.setBlockNotifications(game, it)
+            },
+            flag(R.string.toggle_no_calls, Icons.Rounded.CallEnd, appSettings.rejectCalls(game)) {
+                appSettings.setRejectCalls(game, it)
+            },
+            flag(R.string.toggle_lock_light, Icons.Rounded.BrightnessHigh, appSettings.lockBrightness(game)) {
+                appSettings.setLockBrightness(game, it)
+            },
+            if (isBypassChargeSupported) {
+                flag(
+                    R.string.toggle_bypass,
+                    Icons.Rounded.Power,
+                    appSettings.bypassCharge(game) ?: settings.bypassChargeEnabled,
+                ) { appSettings.setBypassCharge(game, it) }
+            } else {
+                null
+            },
+            QuickToggle(R.string.toggle_edge_guard, Icons.Rounded.PanTool, isLockedState.value) {
+                setGestureLock(!isLockedState.value)
+            },
+            QuickToggle(R.string.tool_crosshair, Icons.Rounded.Add, HudState.crosshair) {
+                runTool(PanelTool.Crosshair)
+            },
+            QuickToggle(R.string.tile_screen_record, Icons.Rounded.Videocam, false) {
+                runTool(PanelTool.Record)
+            },
+            QuickToggle(R.string.tools_title, Icons.Rounded.Apps, false, onTools),
+        )
+    }
+
+    private fun runTool(tool: PanelTool) {
+        when (tool) {
+            PanelTool.Crosshair -> appSettings.crosshair = !appSettings.crosshair
+            PanelTool.Overlay -> appSettings.overlay = !appSettings.overlay
+            PanelTool.Timer -> HudState.timerStart =
+                if (HudState.timerStart == 0L) SystemClock.elapsedRealtime() else 0L
+            else -> {
+                requestDismissPanel()
+                handler.postDelayed({ openTool(tool) }, TOOL_DELAY_MS)
+                return
+            }
+        }
+        hud.update()
+        updateFpsTracking()
+    }
+
+    private fun openTool(tool: PanelTool) {
+        when (tool) {
+            PanelTool.Screenshot -> screenUtils.takeScreenshot()
+            PanelTool.Record -> platform.toggle(AxPlatformClient.FEATURE_SCREEN_RECORD)
+            PanelTool.Chat -> launchAppInFreeformMode(context, appSettings.chatApp)
+            else -> tool.category
+                ?.let { defaultAppFor(context, it) }
+                ?.let { launchAppInFreeformMode(context, it) }
         }
     }
 
@@ -482,12 +578,11 @@ class GameSidebar(
     }
 
     private fun updateFpsTracking() {
-        if (showFpsState.value) {
+        stopFpsTracking()
+        if (showFpsState.value || HudState.overlay) {
             taskManager?.focusedRootTaskInfo?.taskId?.let {
                 wm.registerTaskFpsCallback(it, Runnable::run, taskFpsCallback)
             }
-        } else {
-            stopFpsTracking()
         }
     }
 
@@ -512,6 +607,7 @@ class GameSidebar(
         dockGameBar()
         runCatching { wm.updateViewLayout(gameBarView, gameBarLayoutParam) }
         showFpsState.value = appSettings.showFps
+        hud.update()
         updateFpsTracking()
         setGestureLock(appSettings.lockGesture)
         scheduleIdle()
@@ -594,5 +690,6 @@ class GameSidebar(
 
     companion object {
         private const val IDLE_TIMEOUT_MS = 3000L
+        private const val TOOL_DELAY_MS = 500L
     }
 }
