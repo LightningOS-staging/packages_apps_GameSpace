@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2021 Chaldeaprjkt
+ * Copyright (C) 2026 LightningOS
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,6 +16,8 @@
  */
 package io.chaldeaprjkt.gamespace.utils
 
+import android.app.GameModeConfiguration
+import io.chaldeaprjkt.gamespace.data.AppSettings
 import android.app.GameManager
 import android.content.Context
 import android.content.Intent
@@ -31,7 +34,10 @@ import io.chaldeaprjkt.gamespace.data.SystemSettings
 import io.chaldeaprjkt.gamespace.data.UserGame
 import javax.inject.Inject
 
-class GameModeUtils @Inject constructor(private val context: Context) {
+class GameModeUtils @Inject constructor(
+    private val context: Context,
+    private val appSettings: AppSettings,
+) {
 
     private var manager: GameManager? = null
     var activeGame: UserGame? = null
@@ -58,8 +64,30 @@ class GameModeUtils @Inject constructor(private val context: Context) {
 
     fun setActiveGameMode(systemSettings: SystemSettings, mode: Int) {
         val packageName = activeGame?.packageName ?: return
-        manager?.setGameMode(packageName, mode)
+        applyGameMode(packageName, mode)
         activeGame = setGameModeFor(packageName, systemSettings, mode)
+    }
+
+    fun applyGameMode(packageName: String, mode: Int) {
+        val gameManager = manager ?: context.getSystemService(GameManager::class.java) ?: return
+        val fps = appSettings.fpsCap(packageName)
+        val scale = appSettings.renderScale(packageName)
+        if (fps > 0 || scale < 100) {
+            gameManager.updateCustomGameModeConfiguration(
+                packageName,
+                GameModeConfiguration.Builder()
+                    .setFpsOverride(fps)
+                    .setScalingFactor(scale / 100f)
+                    .build(),
+            )
+            gameManager.setGameMode(packageName, GameManager.GAME_MODE_CUSTOM)
+        } else {
+            val supported = mode in gameManager.getAvailableGameModes(packageName)
+            gameManager.setGameMode(
+                packageName,
+                if (supported) mode else GameManager.GAME_MODE_STANDARD,
+            )
+        }
     }
 
     fun setGameModeFor(packageName: String, systemSettings: SystemSettings, mode: Int): UserGame {

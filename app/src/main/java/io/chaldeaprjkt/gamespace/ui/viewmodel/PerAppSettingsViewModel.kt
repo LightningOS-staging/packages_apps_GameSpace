@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2025 AxionOS
+ * Copyright (C) 2026 LightningOS
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,6 +16,8 @@
  */
 package io.chaldeaprjkt.gamespace.ui.viewmodel
 
+import android.app.GameManager
+import io.chaldeaprjkt.gamespace.data.AppSettings
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
@@ -31,7 +34,8 @@ import javax.inject.Inject
 class PerAppSettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val systemSettings: SystemSettings,
-    private val gameModeUtils: GameModeUtils
+    private val gameModeUtils: GameModeUtils,
+    val appSettings: AppSettings,
 ) : ViewModel() {
 
     var packageName by mutableStateOf("")
@@ -53,9 +57,9 @@ class PerAppSettingsViewModel @Inject constructor(
         private set
 
     val gameModeOptions = listOf(
-        1 to "Standard",
+        1 to "Balanced",
         2 to "Performance",
-        3 to "Battery"
+        3 to "Saver"
     )
 
     fun loadGame(pkg: String) {
@@ -84,6 +88,21 @@ class PerAppSettingsViewModel @Inject constructor(
     fun updatePreferredMode(mode: Int) {
         preferredMode = mode
         gameModeUtils.setGameModeFor(packageName, systemSettings, mode)
+        gameModeUtils.applyGameMode(packageName, mode)
+    }
+
+    val fpsCap get() = appSettings.fpsCap(packageName)
+
+    val renderScale get() = appSettings.renderScale(packageName)
+
+    fun updateFpsCap(fps: Int) {
+        appSettings.setFpsCap(packageName, fps)
+        gameModeUtils.applyGameMode(packageName, preferredMode)
+    }
+
+    fun updateRenderScale(percent: Int) {
+        appSettings.setRenderScale(packageName, percent)
+        gameModeUtils.applyGameMode(packageName, preferredMode)
     }
 
     val angleDriverOptions = listOf(
@@ -97,7 +116,16 @@ class PerAppSettingsViewModel @Inject constructor(
         gameModeUtils.setAngleDriverChoice(packageName, choice)
     }
 
+    val netPriority get() = appSettings.netPriority(packageName)
+
+    fun updateNetPriority(enabled: Boolean) = appSettings.setNetPriority(packageName, enabled)
+
     fun unregisterGame() {
+        appSettings.setNetPriority(packageName, false)
+        appSettings.clearGameFlags(packageName)
+        appSettings.setFpsCap(packageName, 0)
+        appSettings.setRenderScale(packageName, 100)
+        gameModeUtils.applyGameMode(packageName, GameManager.GAME_MODE_STANDARD)
         gameModeUtils.setAngleDriverChoice(packageName, GameModeUtils.DRIVER_CHOICE_DEFAULT)
         val games = systemSettings.userGames.toMutableList()
         games.removeIf { it.packageName == packageName }

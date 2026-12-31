@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2021 Chaldeaprjkt
  * Copyright (C) 2023 risingOS Android Project
+ * Copyright (C) 2026 LightningOS
  *               2022-2026 crDroid Android Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -42,6 +43,26 @@ class AppSettings @Inject constructor(private val context: Context) {
     var showFps
         get() = db.getBoolean("show_fps", false)
         set(point) = db.edit().putBoolean("show_fps", point).apply()
+
+    var heatWarning
+        get() = db.getBoolean("gamespace_heat_warning", true)
+        set(value) = db.edit().putBoolean("gamespace_heat_warning", value).apply()
+
+    var overlay
+        get() = db.getBoolean("gamespace_overlay", false)
+        set(value) = db.edit().putBoolean("gamespace_overlay", value).apply()
+
+    var overlayStyle
+        get() = db.getString("gamespace_overlay_style", "pill") ?: "pill"
+        set(value) = db.edit().putString("gamespace_overlay_style", value).apply()
+
+    var chatApp
+        get() = db.getString("gamespace_chat_app", "") ?: ""
+        set(value) = db.edit().putString("gamespace_chat_app", value).apply()
+
+    var crosshair
+        get() = db.getBoolean("gamespace_crosshair", false)
+        set(value) = db.edit().putBoolean("gamespace_crosshair", value).apply()
 
     var noAutoBrightness
         get() = db.getBoolean(KEY_AUTO_BRIGHTNESS_DISABLE, true)
@@ -106,6 +127,58 @@ class AppSettings @Inject constructor(private val context: Context) {
     var noPulseBassHaptics
         get() = db.getBoolean(KEY_PULSE_BASS_DISABLE, true)
         set(it) = db.edit().putBoolean(KEY_PULSE_BASS_DISABLE, it).apply()
+
+    fun fpsCap(packageName: String) = db.getInt("fps_$packageName", 0)
+
+    fun setFpsCap(packageName: String, fps: Int) =
+        db.edit().putInt("fps_$packageName", fps).apply()
+
+    fun renderScale(packageName: String) = db.getInt("scale_$packageName", 100)
+
+    fun setRenderScale(packageName: String, percent: Int) =
+        db.edit().putInt("scale_$packageName", percent).apply()
+
+    fun netPriority(packageName: String) = db.getBoolean("net_$packageName", false)
+
+    fun setNetPriority(packageName: String, enabled: Boolean) =
+        db.edit().putBoolean("net_$packageName", enabled).apply()
+
+    var sessionGame: String? = null
+
+    val sessionCallsMode get() = sessionGame?.let(::callsModeFor) ?: callsMode
+
+    fun blockNotifications(packageName: String) = db.getBoolean("dnd:$packageName", autoDnd)
+
+    fun setBlockNotifications(packageName: String, value: Boolean) =
+        db.edit().putBoolean("dnd:$packageName", value).apply()
+
+    fun rejectCalls(packageName: String) = db.getBoolean("calls:$packageName", callsMode == 2)
+
+    fun setRejectCalls(packageName: String, value: Boolean) =
+        db.edit().putBoolean("calls:$packageName", value).apply()
+
+    private fun callsModeFor(packageName: String) = when {
+        !db.contains("calls:$packageName") -> callsMode
+        rejectCalls(packageName) -> 2
+        else -> 0
+    }
+
+    fun lockBrightness(packageName: String) =
+        db.getBoolean("brightness:$packageName", noAutoBrightness)
+
+    fun setLockBrightness(packageName: String, value: Boolean) =
+        db.edit().putBoolean("brightness:$packageName", value).apply()
+
+    fun bypassCharge(packageName: String): Boolean? =
+        if (db.contains("bypass:$packageName")) db.getBoolean("bypass:$packageName", false) else null
+
+    fun setBypassCharge(packageName: String, value: Boolean) =
+        db.edit().putBoolean("bypass:$packageName", value).apply()
+
+    fun clearGameFlags(packageName: String) =
+        listOf("dnd", "calls", "brightness", "bypass")
+            .fold(db.edit()) { editor, flag -> editor.remove("$flag:$packageName") }
+            .apply()
 
     companion object {
         const val KEY_AUTO_BRIGHTNESS_DISABLE = "gamespace_auto_brightness_disabled"

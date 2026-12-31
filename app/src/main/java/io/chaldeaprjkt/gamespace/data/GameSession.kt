@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2021 Chaldeaprjkt
+ * Copyright (C) 2026 LightningOS
  *               2022-2026 crDroid Android Project
  * Copyright (C) 2023 risingOS Android Project
  *
@@ -17,6 +18,7 @@
  */
 package io.chaldeaprjkt.gamespace.data
 
+import android.net.NetworkPolicyManager
 import android.content.Context
 import android.media.AudioManager
 import com.google.gson.Gson
@@ -31,6 +33,8 @@ class GameSession @Inject constructor(
 
     private val db by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
     private val audioManager by lazy { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+
+    private val networkPolicy by lazy { context.getSystemService(NetworkPolicyManager::class.java)!! }
 
     private var state
         get() = db.getString(KEY_SAVED_SESSION, "")
@@ -63,8 +67,20 @@ class GameSession @Inject constructor(
             threeScreenshot = systemSettings.threeScreenshot,
             ringerMode = audioManager.ringerModeInternal,
             pulseBassHaptics = systemSettings.pulseBassHaptics,
+            restrictBackground = if (appSettings.netPriority(sessionName)) {
+                networkPolicy.restrictBackground
+            } else {
+                null
+            },
+            lockedBrightness = appSettings.lockBrightness(sessionName),
+            bypassCharge = appSettings.bypassCharge(sessionName)
+                ?.let { systemSettings.bypassChargeEnabled },
         )
-        if (appSettings.noAutoBrightness) {
+        appSettings.bypassCharge(sessionName)?.let { systemSettings.bypassChargeEnabled = it }
+        if (appSettings.netPriority(sessionName)) {
+            networkPolicy.restrictBackground = true
+        }
+        if (appSettings.lockBrightness(sessionName)) {
             systemSettings.autoBrightness = false
             systemSettings.statusbarBrightness = false
         }
@@ -87,7 +103,7 @@ class GameSession @Inject constructor(
 
     fun unregister() {
         val orig = state?.copy() ?: return
-        if (appSettings.noAutoBrightness) {
+        if (orig.lockedBrightness != false) {
             orig.autoBrightness?.let { systemSettings.autoBrightness = it }
             orig.statusbarBrightness?.let { systemSettings.statusbarBrightness = it }
         }
@@ -104,6 +120,8 @@ class GameSession @Inject constructor(
             systemSettings.pulseBassHaptics = orig.pulseBassHaptics
         }
         systemSettings.stayAwake = false
+        orig.bypassCharge?.let { systemSettings.bypassChargeEnabled = it }
+        orig.restrictBackground?.let { networkPolicy.restrictBackground = it }
         state = null
     }
 
