@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2021 Chaldeaprjkt
+ * Copyright (C) 2026 LightningOS
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -45,7 +46,8 @@ object MainModule {
 
     @Provides
     @Singleton
-    fun provideGameModeUtils(@ApplicationContext context: Context) = GameModeUtils(context)
+    fun provideGameModeUtils(@ApplicationContext context: Context, appSettings: AppSettings) =
+        GameModeUtils(context, appSettings)
 
     @Provides
     @Singleton
